@@ -1,15 +1,21 @@
-# Binaries for programs and plugins
+# Build output
+/shallow-explore
+/dist/
 *.exe
 *.exe~
 *.dll
 *.so
 *.dylib
 
-# Test binary, built with `go test -c`
+# Test artifacts
 *.test
-
-# Output of the go coverage tool, specifically when used with LiteIDE
 *.out
+coverage.*
 
-# Dependency directories (remove the comment below to include it)
-# vendor/
+# JSON exports written by -export-json during local runs
+/*_[0-9]*_[0-9]*.json
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

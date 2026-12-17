@@ -1,248 +1,271 @@
+// Command shallow-explore is a quick gut check for CSV files: it plots
+// numeric columns, histograms text columns, and offers summary, filter,
+// JSON export, correlation and anomaly detection modes.
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
-	"log"
+	"io"
+	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"time"
 
-	"github.com/guptarohit/asciigraph"
 	"github.com/charmbracelet/lipgloss"
-	explore "github.com/tmickleydoyle/shallow-explore/utils"	
+	"github.com/guptarohit/asciigraph"
+
+	"github.com/tmickleydoyle/shallow-explore/internal/explore"
 )
 
-var (
-	file      string
-	path      string
-	style     string
-	filter    string
-	column    string
-	condition string
-	value     string
-	exportJson bool
+// version is set at build time with -ldflags "-X main.version=...".
+var version = ""
+
+const (
+	histogramTop   = 10
+	histogramWidth = 75
+	plotHeight     = 20
+	plotWidth      = 90
+	maxAnomalies   = 5
+)
+
+type options struct {
+	csv        string
+	style      string
+	column     string
+	condition  string
+	value      string
+	summary    bool
+	exportJSON bool
 	exportPath string
 	correlate  bool
 	col1       string
 	col2       string
-	summary    bool
 	anomalies  bool
 	threshold  float64
-)
-
-var styleDark = lipgloss.NewStyle().
-	Bold(true).
-	Foreground(lipgloss.Color("#FAFAFA")).
-	Background(lipgloss.Color("#808080")).
-	PaddingTop(1).
-	PaddingBottom(1).
-	PaddingLeft(2).
-	PaddingRight(2).
-	BorderStyle(lipgloss.NormalBorder()).
-	BorderForeground(lipgloss.Color("#FAFAFA"))
-
-var styleLight = lipgloss.NewStyle().
-	Bold(true).
-	Foreground(lipgloss.Color("#808080")).
-	Background(lipgloss.Color("#FAFAFA")).
-	PaddingTop(1).
-	PaddingBottom(1).
-	PaddingLeft(2).
-	PaddingRight(2).
-	BorderStyle(lipgloss.NormalBorder()).
-	BorderForeground(lipgloss.Color("#808080"))
+}
 
 func main() {
-	// Basic flags
-	flag.StringVar(&file, "csv", "", "path to CSV file")
-	flag.StringVar(&style, "style", "", "output style (dark or light)")
-	
-	// Data filtering flags
-	flag.StringVar(&filter, "filter", "", "enable filtering mode")
-	flag.StringVar(&column, "column", "", "column to filter on")
-	flag.StringVar(&condition, "condition", "equals", "filter condition (equals, contains, greater_than, less_than, starts_with, ends_with)")
-	flag.StringVar(&value, "value", "", "filter value to compare against")
-	
-	// JSON export flags
-	flag.BoolVar(&exportJson, "export-json", false, "export data to JSON")
-	flag.StringVar(&exportPath, "export-path", "", "path for exported JSON file")
-	
-	// Correlation flags
-	flag.BoolVar(&correlate, "correlate", false, "calculate correlation between two columns")
-	flag.StringVar(&col1, "col1", "", "first column for correlation")
-	flag.StringVar(&col2, "col2", "", "second column for correlation")
-	
-	// Summary flag
-	flag.BoolVar(&summary, "summary", false, "generate summary of CSV file")
-	
-	// Anomaly detection
-	flag.BoolVar(&anomalies, "anomalies", false, "detect anomalies in numeric columns")
-	flag.Float64Var(&threshold, "threshold", 3.0, "z-score threshold for anomaly detection (default: 3.0)")
-	
-	flag.Parse()
+	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+}
 
-	if file == "" {
-		log.Fatal("Could not find the path to the CSV file")
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("shallow-explore", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+
+	var o options
+	var showVersion bool
+	conditions := make([]string, len(explore.Conditions))
+	for i, c := range explore.Conditions {
+		conditions[i] = string(c)
 	}
-	path = file
-	records := explore.ReadCSVFile(path)
-	
-	// Set default style
-	var selectedStyle lipgloss.Style
-	if style == "dark" {
-		selectedStyle = styleDark
+
+	fs.StringVar(&o.csv, "csv", "", "path to the CSV file, or - for stdin (may also be given as the first argument)")
+	fs.StringVar(&o.style, "style", "light", "output style: light or dark")
+	fs.BoolVar(&o.summary, "summary", false, "print row count, column types and completeness")
+	fs.StringVar(&o.column, "column", "", "filter rows on this column (requires -value)")
+	fs.StringVar(&o.condition, "condition", string(explore.Equals), "filter condition: "+strings.Join(conditions, ", "))
+	fs.StringVar(&o.value, "value", "", "value to compare against when filtering")
+	fs.BoolVar(&o.exportJSON, "export-json", false, "export rows to JSON")
+	fs.StringVar(&o.exportPath, "export-path", "", "JSON output path (default <name>_<timestamp>.json)")
+	fs.BoolVar(&o.correlate, "correlate", false, "Pearson correlation between -col1 and -col2")
+	fs.StringVar(&o.col1, "col1", "", "first column for -correlate")
+	fs.StringVar(&o.col2, "col2", "", "second column for -correlate")
+	fs.BoolVar(&o.anomalies, "anomalies", false, "flag numeric outliers by z-score")
+	fs.Float64Var(&o.threshold, "threshold", 3.0, "absolute z-score above which a value is an anomaly")
+	fs.BoolVar(&showVersion, "version", false, "print version and exit")
+	fs.Usage = func() {
+		fmt.Fprint(fs.Output(), "Usage: shallow-explore [flags] <file.csv>\n\nQuickly explore the columns of a CSV file from the terminal.\n\nFlags:\n")
+		fs.PrintDefaults()
+		fmt.Fprint(fs.Output(), "\nFiltering (-column/-value) applies before any other mode.\n")
+	}
+
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if showVersion {
+		fmt.Fprintln(stdout, "shallow-explore", resolveVersion())
+		return 0
+	}
+	if o.csv == "" && fs.NArg() > 0 {
+		o.csv = fs.Arg(0)
+		fs.Args()[0] = ""
+	}
+	if err := o.validate(fs.Args()); err != nil {
+		fmt.Fprintf(stderr, "shallow-explore: %v\n\n", err)
+		fs.Usage()
+		return 2
+	}
+	if err := execute(o, stdin, stdout); err != nil {
+		fmt.Fprintf(stderr, "shallow-explore: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func (o options) validate(rest []string) error {
+	var extra []string
+	for _, a := range rest {
+		if a != "" {
+			extra = append(extra, a)
+		}
+	}
+	modes := 0
+	for _, on := range []bool{o.summary, o.exportJSON, o.correlate, o.anomalies} {
+		if on {
+			modes++
+		}
+	}
+	switch {
+	case o.csv == "":
+		return errors.New("no CSV file given")
+	case len(extra) > 0:
+		return fmt.Errorf("unexpected arguments: %s", strings.Join(extra, " "))
+	case o.style != "light" && o.style != "dark":
+		return fmt.Errorf("unknown -style %q (want light or dark)", o.style)
+	case modes > 1:
+		return errors.New("-summary, -export-json, -correlate and -anomalies are mutually exclusive")
+	case (o.column == "") != (o.value == ""):
+		return errors.New("filtering needs both -column and -value")
+	case o.correlate && (o.col1 == "" || o.col2 == ""):
+		return errors.New("-correlate needs both -col1 and -col2")
+	case o.anomalies && o.threshold <= 0:
+		return errors.New("-threshold must be greater than 0")
+	case o.exportPath != "" && !o.exportJSON:
+		return errors.New("-export-path requires -export-json")
+	}
+	return nil
+}
+
+func execute(o options, stdin io.Reader, stdout io.Writer) error {
+	var records [][]string
+	var err error
+	if o.csv == "-" {
+		records, err = explore.ReadCSV(stdin)
 	} else {
-		selectedStyle = styleLight
+		records, err = explore.ReadCSVFile(o.csv)
 	}
-	
-	// Handle summary mode
-	if summary {
-		summaryData := explore.CSVSummary(records)
-		fmt.Println(selectedStyle.Render(fmt.Sprintf("CSV Summary for: %s\n", path)))
-		
-		// Display summary information
-		fmt.Println(selectedStyle.Render(fmt.Sprintf("Total Rows: %d\n", summaryData["total_rows"])))
-		fmt.Println(selectedStyle.Render(fmt.Sprintf("Total Columns: %d\n", summaryData["total_columns"])))
-		
-		// Display column names and types
-		fmt.Println(selectedStyle.Render("Column Information:"))
-		columnTypes := summaryData["column_types"].(map[string]string)
-		completeness := summaryData["completeness"].(map[string]float64)
-		
-		for _, colName := range summaryData["column_names"].([]string) {
-			fmt.Println(selectedStyle.Render(fmt.Sprintf("  %s (Type: %s, Completeness: %.1f%%)", 
-				colName, columnTypes[colName], completeness[colName])))
-		}
-		return
+	if err != nil {
+		return err
 	}
-	
-	// Handle filtering
-	if filter != "" && column != "" && value != "" {
-		records = explore.FilterCSVData(records, column, condition, value)
-		fmt.Println(selectedStyle.Render(fmt.Sprintf("Filtered data where %s %s %s (Found %d records)\n", 
-			column, condition, value, len(records)-1)))
-	}
-	
-	// Handle JSON export
-	if exportJson {
-		if exportPath == "" {
-			// Generate default filename based on input file if not provided
-			base := filepath.Base(path)
-			baseName := strings.TrimSuffix(base, filepath.Ext(base))
-			exportPath = baseName + "_" + time.Now().Format("20060102_150405") + ".json"
-		}
-		
-		err := explore.ExportToJSON(records, exportPath)
+
+	box := newStyle(lipgloss.NewRenderer(stdout), o.style == "dark")
+	show := func(s string) { fmt.Fprintln(stdout, box.Render(strings.TrimRight(s, "\n"))) }
+
+	if o.column != "" {
+		records, err = explore.Filter(records, o.column, explore.Condition(o.condition), o.value)
 		if err != nil {
-			log.Fatalf("Failed to export to JSON: %v", err)
+			return err
 		}
-		
-		fmt.Println(selectedStyle.Render(fmt.Sprintf("Data exported to JSON: %s\n", exportPath)))
-		return
+		show(fmt.Sprintf("Filtered rows where %s %s %s: %d match", o.column, o.condition, o.value, len(records)-1))
 	}
-	
-	// Handle correlation calculation
-	if correlate && col1 != "" && col2 != "" {
-		correlation, err := explore.CalculateCorrelation(records, col1, col2)
+
+	switch {
+	case o.summary:
+		show(summaryText(o.csv, explore.Summarize(records)))
+	case o.exportJSON:
+		path := o.exportPath
+		if path == "" {
+			path = defaultExportPath(o.csv, time.Now())
+		}
+		if err := explore.ExportJSON(records, path); err != nil {
+			return fmt.Errorf("export JSON: %w", err)
+		}
+		show(fmt.Sprintf("Exported %d rows to %s", len(records)-1, path))
+	case o.correlate:
+		r, n, err := explore.Correlate(records, o.col1, o.col2)
 		if err != nil {
-			log.Fatalf("Failed to calculate correlation: %v", err)
+			return err
 		}
-		
-		fmt.Println(selectedStyle.Render(fmt.Sprintf("Correlation between '%s' and '%s': %.4f\n", 
-			col1, col2, correlation)))
-		
-		// Interpretation guide
-		var interpretation string
-		corrAbs := math.Abs(correlation)
-		
-		if corrAbs >= 0.9 {
-			interpretation = "Very strong relationship"
-		} else if corrAbs >= 0.7 {
-			interpretation = "Strong relationship"
-		} else if corrAbs >= 0.5 {
-			interpretation = "Moderate relationship"
-		} else if corrAbs >= 0.3 {
-			interpretation = "Weak relationship"
-		} else {
-			interpretation = "Little to no relationship"
+		show(fmt.Sprintf("Correlation between %q and %q: %.4f (n=%d)\nInterpretation: %s",
+			o.col1, o.col2, r, n, explore.InterpretCorrelation(r)))
+	case o.anomalies:
+		found := explore.DetectAnomalies(records, o.threshold)
+		if len(found) == 0 {
+			show(fmt.Sprintf("No anomalies detected with threshold %g", o.threshold))
 		}
-		
-		if correlation < 0 {
-			interpretation += " (negative/inverse)"
-		} else {
-			interpretation += " (positive/direct)"
+		for _, ca := range found {
+			show(anomalyText(ca, o.threshold))
 		}
-		
-		fmt.Println(selectedStyle.Render("Interpretation: " + interpretation))
-		return
-	}
-	
-	// Handle anomaly detection
-	if anomalies {
-		anomalousRows := explore.DetectAnomalies(records, threshold)
-		
-		if len(anomalousRows) == 0 {
-			fmt.Println(selectedStyle.Render(fmt.Sprintf("No anomalies detected with threshold %.1f\n", threshold)))
-		} else {
-			fmt.Println(selectedStyle.Render(fmt.Sprintf("Anomalies detected with threshold %.1f:\n", threshold)))
-			
-			for colName, rows := range anomalousRows {
-				fmt.Println(selectedStyle.Render(fmt.Sprintf("Column '%s': %d anomalies found", colName, len(rows))))
-				
-				// Show first 5 anomalies at most
-				displayRows := rows
-				if len(rows) > 5 {
-					displayRows = rows[:5]
-				}
-				
-				// Get column index
-				colIndex := -1
-				for i, col := range records[0] {
-					if col == colName {
-						colIndex = i
-						break
-					}
-				}
-				
-				for _, rowIdx := range displayRows {
-					if colIndex < len(records[rowIdx]) {
-						fmt.Println(selectedStyle.Render(fmt.Sprintf("  Row %d: %s", rowIdx, records[rowIdx][colIndex])))
-					}
-				}
-				
-				if len(rows) > 5 {
-					fmt.Println(selectedStyle.Render(fmt.Sprintf("  ... and %d more anomalies", len(rows)-5)))
-				}
-			}
-		}
-		return
-	}
-	
-	// Default behavior: explore each column
-	for column := range records[0] {
-		colValues := []string{}
-
-		for i := 1; i < len(records); i++ {
-			colValues = append(colValues, records[i][column])
-		}
-
-		transformedArray, _ := explore.ConvertStringToInt(colValues)
-		plotArray, stringValues := explore.ConvertStringToInt(colValues)
-		column := fmt.Sprintf("Column: %s\n\n", records[0][column])
-
-		if len(transformedArray) > 0 {
-			min, max := explore.MinMaxValues(transformedArray)
-			mean := explore.MeanValue(transformedArray)
-			median := explore.MedianValue(transformedArray)
-			statsOutput := explore.FloatOutput(min, max, mean, median)
-			graph := asciigraph.Plot(plotArray, asciigraph.Height(20), asciigraph.Width(90), asciigraph.Caption(statsOutput))
-			fmt.Println(selectedStyle.Render(column + graph))
-		} else {
-			valuesMap := explore.CountValues(stringValues)
-			sortedMap := explore.SortMapByValue(valuesMap)
-			histogram := explore.HistTopTen(sortedMap, column)
-			fmt.Println(selectedStyle.Render(column + histogram))
+	default:
+		for i, name := range records[0] {
+			show(columnText(name, explore.Column(records, i)))
 		}
 	}
+	return nil
+}
+
+func newStyle(r *lipgloss.Renderer, dark bool) lipgloss.Style {
+	fg, bg := lipgloss.Color("#808080"), lipgloss.Color("#FAFAFA")
+	if dark {
+		fg, bg = bg, fg
+	}
+	return r.NewStyle().
+		Bold(true).
+		Foreground(fg).
+		Background(bg).
+		Padding(1, 2).
+		BorderStyle(lipgloss.NormalBorder()).
+		BorderForeground(fg)
+}
+
+func columnText(name string, values []string) string {
+	title := fmt.Sprintf("Column: %s\n\n", name)
+	if nums, ok := explore.ParseNumeric(values); ok {
+		stats, _ := explore.Describe(nums)
+		return title + asciigraph.Plot(nums,
+			asciigraph.Height(plotHeight),
+			asciigraph.Width(plotWidth),
+			asciigraph.Caption(explore.FormatStats(stats)))
+	}
+	return title + explore.Histogram(explore.Frequencies(values), histogramTop, histogramWidth)
+}
+
+func summaryText(source string, s explore.Summary) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "CSV Summary for: %s\n\nTotal Rows: %d\nTotal Columns: %d\n\nColumns:\n", source, s.Rows, len(s.Columns))
+	for _, c := range s.Columns {
+		fmt.Fprintf(&b, "  %s (Type: %s, Completeness: %.1f%%)\n", c.Name, c.Type, c.Completeness)
+	}
+	return b.String()
+}
+
+func anomalyText(ca explore.ColumnAnomalies, threshold float64) string {
+	var b strings.Builder
+	noun := "anomalies"
+	if len(ca.Anomalies) == 1 {
+		noun = "anomaly"
+	}
+	fmt.Fprintf(&b, "Column %q: %d %s (|z| > %g, mean %s, std dev %s)\n",
+		ca.Column, len(ca.Anomalies), noun, threshold, explore.FormatNumber(ca.Mean), explore.FormatNumber(ca.StdDev))
+	for _, a := range ca.Anomalies[:min(maxAnomalies, len(ca.Anomalies))] {
+		fmt.Fprintf(&b, "  Row %d: %s (z=%.2f)\n", a.Row, a.Value, a.ZScore)
+	}
+	if extra := len(ca.Anomalies) - maxAnomalies; extra > 0 {
+		fmt.Fprintf(&b, "  ... and %d more\n", extra)
+	}
+	return b.String()
+}
+
+func defaultExportPath(source string, now time.Time) string {
+	base := "stdin"
+	if source != "-" {
+		base = strings.TrimSuffix(filepath.Base(source), filepath.Ext(source))
+	}
+	return base + "_" + now.Format("20060102_150405") + ".json"
+}
+
+func resolveVersion() string {
+	if version != "" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return "dev"
 }
