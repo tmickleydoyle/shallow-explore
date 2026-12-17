@@ -49,27 +49,54 @@ A sample file lives in [`testdata/sample.csv`](testdata/sample.csv).
 
 ### Explore
 
-Numeric columns get a trend plot with summary statistics; text columns get a histogram of their ten most common values. Empty cells appear as `(empty)`.
+Numeric columns get a trend plot with summary statistics; text columns get a histogram of their ten most common values. Empty cells appear as `(empty)`. In the terminal each column is drawn in a bordered, colored panel (`-style light` or `dark`); the examples here leave the panel out.
 
 ```text
-┌─────────────────────────────────────┐
-│  Column: city                       │
-│                                     │
-│  Horizontal Histogram               │
-│                                     │
-│                Austin: ☐☐☐☐☐☐☐ (7)  │
-│                Boston: ☐☐☐☐☐ (5)    │
-│                Denver: ☐☐☐☐ (4)     │
-│                Zürich: ☐☐☐ (3)      │
-│               (empty): ☐ (1)        │
-│         Unique Values: 5            │
-│                                     │
-└─────────────────────────────────────┘
-┌──────────────────────────────────────────────────────────────────┐
-│                                                                  │
+Column: age
+
+ 49.40 ┤                      ╭─╮
+ 48.17 ┤                      │ │                                                          ╭─╮
+ 46.93 ┤                      │ │                                                          │ │
+ 45.69 ┤                      │ │                          ╭╮                              │ │
+ 44.45 ┤         ╭╮           │ ╰╮                        ╭╯│                              │ ╰╮
+ 43.21 ┤        ╭╯╰╮         ╭╯  │                        │ │                     ╭╮      ╭╯  │
+ 41.97 ┤        │  ╰╮        │   │                        │ ╰╮                    ││      │   │
+ 40.73 ┤        │   ╰╮       │   ╰╮              ╭╮      ╭╯  │                   ╭╯│      │   ╰╮
+ 39.49 ┤       ╭╯    ╰╮      │    │             ╭╯│      │   ╰╮                  │ ╰╮     │    │
+ 38.26 ┤       │      │      │    │            ╭╯ ╰╮     │    │                 ╭╯  │    ╭╯    ╰╮
+ 37.02 ┤       │      │     ╭╯    │          ╭─╯   │    ╭╯    ╰╮         ╭╮     │   │    │      │
+ 35.78 ┤      ╭╯      ╰╮    │     ╰╮         │     ╰╮   │      │        ╭╯╰╮    │   ╰╮   │      │
+ 34.54 ┤      │        │    │      │        ╭╯      │   │      │        │  │   ╭╯    │   │      ╰
+ 33.30 ┼╮     │        │    │      │       ╭╯       ╰╮ ╭╯      ╰╮      ╭╯  ╰╮  │     │  ╭╯
+ 32.06 ┤╰╮   ╭╯        ╰╮   │      │       │         │ │        ╰╮     │    ╰╮╭╯     ╰╮ │
+ 30.82 ┤ ╰╮  │          │  ╭╯      ╰╮     ╭╯         ╰╮│         │    ╭╯     ╰╯       │ │
+ 29.58 ┤  ╰╮╭╯          │  │        ╰─╮  ╭╯           ╰╯         ╰╮   │               │ │
+ 28.35 ┤   ╰╯           ╰╮ │          ╰╮ │                        ╰╮ ╭╯               ╰─╯
+ 27.11 ┤                 │ │           ╰─╯                         │ │
+ 25.87 ┤                 ╰╮│                                       ╰╮│
+ 24.63 ┤                  ╰╯                                        ╰╯
+        (The plot is a general trend of all points)
+
+ Count: 20
+   Min: 23
+   Max: 52
+  Mean: 35.65
+Median: 34.5
+StdDev: 8.404
 ```
 
-<img width="709" alt="Numeric column plot" src="https://user-images.githubusercontent.com/8069675/149228948-2dc71027-858e-406c-b09b-65231c9c04ca.png">
+```text
+Column: city
+
+Horizontal Histogram
+
+              Austin: ☐☐☐☐☐☐☐ (7)
+              Boston: ☐☐☐☐☐ (5)
+              Denver: ☐☐☐☐ (4)
+              Zürich: ☐☐☐ (3)
+             (empty): ☐ (1)
+       Unique Values: 5
+```
 
 A column counts as numeric when every non-empty cell is a finite number, so a stray word keeps a column on the histogram view.
 
@@ -77,6 +104,21 @@ A column counts as numeric when every non-empty cell is a finite number, so a st
 
 ```bash
 shallow-explore -summary data.csv
+```
+
+```text
+CSV Summary for: testdata/sample.csv
+
+Total Rows: 20
+Total Columns: 6
+
+Columns:
+  name (Type: string, Completeness: 100.0%)
+  age (Type: integer, Completeness: 100.0%)
+  height_cm (Type: float, Completeness: 100.0%)
+  weight_kg (Type: float, Completeness: 100.0%)
+  city (Type: string, Completeness: 95.0%)
+  plan (Type: string, Completeness: 100.0%)
 ```
 
 ### Filter
@@ -101,6 +143,11 @@ shallow-explore -export-json data.csv    # writes data_<timestamp>.json
 shallow-explore -correlate -col1 height_cm -col2 weight_kg data.csv
 ```
 
+```text
+Correlation between "height_cm" and "weight_kg": 0.3449 (n=20)
+Interpretation: Weak relationship (positive/direct)
+```
+
 Only rows where both cells are numeric are used; `n` in the output is how many rows that was.
 
 ### Anomalies
@@ -111,12 +158,8 @@ shallow-explore -anomalies -threshold 2.5 data.csv
 ```
 
 ```text
-┌─────────────────────────────────────────────────────────────────────────┐
-│                                                                         │
-│  Column "weight_kg": 1 anomaly (|z| > 3, mean 88.535, std dev 74.6504)  │
-│    Row 13: 410.0 (z=4.31)                                               │
-│                                                                         │
-└─────────────────────────────────────────────────────────────────────────┘
+Column "weight_kg": 1 anomaly (|z| > 3, mean 88.535, std dev 74.6504)
+  Row 13: 410.0 (z=4.31)
 ```
 
 Columns with fewer than five numeric values, or with no variation, are skipped. Row numbers count data rows, starting at 1 for the first row after the header. With the population standard deviation, the largest possible |z| in *n* values is (n−1)/√n, so a threshold of 3 needs at least 11 values to flag anything.
