@@ -96,7 +96,7 @@ func TestRunErrors(t *testing.T) {
 		{"export path alone", []string{"-export-path", "x.json", sample}, 2, "requires -export-json"},
 		{"extra args", []string{sample, "other.csv"}, 2, "unexpected arguments: other.csv"},
 		{"unknown flag", []string{"-nope", sample}, 2, "flag provided but not defined"},
-		{"missing file", []string{missing}, 1, "no such file"},
+		{"missing file", []string{missing}, 1, "missing.csv"},
 		{"empty file", []string{empty}, 1, "csv is empty"},
 		{"unknown column", []string{"-column", "nope", "-value", "x", sample}, 1, "column \"nope\" not found"},
 		{"unknown condition", []string{"-column", "age", "-condition", "like", "-value", "x", sample}, 1, "unknown condition"},
