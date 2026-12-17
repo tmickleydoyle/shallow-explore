@@ -1,113 +1,155 @@
 # shallow-explore
-From the command line, quickly explore data from a CSV file.
 
-`shallow-explore` is a [Golang](https://go.dev/) backed command-line tool for iterating over columns from a CSV file. This is a gut check tool to make sure the assumptions about the data are within the expected range of normal.
+[![CI](https://github.com/tmickleydoyle/shallow-explore/actions/workflows/ci.yml/badge.svg)](https://github.com/tmickleydoyle/shallow-explore/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/tmickleydoyle/shallow-explore?sort=semver)](https://github.com/tmickleydoyle/shallow-explore/releases)
+[![Go Reference](https://pkg.go.dev/badge/github.com/tmickleydoyle/shallow-explore.svg)](https://pkg.go.dev/github.com/tmickleydoyle/shallow-explore)
+[![Go Report Card](https://goreportcard.com/badge/github.com/tmickleydoyle/shallow-explore)](https://goreportcard.com/report/github.com/tmickleydoyle/shallow-explore)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## How-To
+Quickly explore a CSV file from the terminal.
 
-After installation, run the following command to start analyzing data:
+`shallow-explore` is a gut check for data. Point it at a CSV and it plots every numeric column, draws a histogram for every text column, and shows the basic statistics, so you can confirm the data looks the way you expect before you dig deeper.
 
-```bash
-# Style (default): light mode
-shallow-explore -csv ~/complete/path/to/file/sample.csv
+- **Explore**: a line plot plus count, min, max, mean, median and standard deviation for numeric columns, and a top-10 histogram for text columns
+- **Summary**: row count, inferred column types and completeness
+- **Filter**: `equals`, `contains`, `starts_with`, `ends_with`, `greater_than` and `less_than`, combinable with every mode
+- **Export**: write rows to JSON, keeping column order
+- **Correlate**: Pearson correlation between two columns, with a plain-English interpretation
+- **Anomalies**: flag numeric outliers by z-score
+- Reads from a file or stdin, handles ragged rows and UTF-8 BOMs, ships as a single static binary
 
-# Style: dark mode
-shallow-explore -csv ~/complete/path/to/file/sample.csv -style dark
+## Install
 
-# Style: light mode
-shallow-explore -csv ~/complete/path/to/file/sample.csv -style light
-```
+**Prebuilt binaries** for Linux, macOS and Windows (amd64/arm64) are on the [releases page](https://github.com/tmickleydoyle/shallow-explore/releases).
 
-Note: The complete path of the file is required to load the data into the program.
-
-### New Features
-
-#### Data Summary
-Generate a comprehensive summary of your CSV file with statistics about each column:
-
-```bash
-shallow-explore -csv ~/path/to/file/sample.csv -summary
-```
-
-#### Data Filtering
-Filter data based on column values:
+**With Go** (1.22+):
 
 ```bash
-# Filter rows where the "Age" column equals "30"
-shallow-explore -csv ~/path/to/file/sample.csv -filter true -column "Age" -condition equals -value "30"
-
-# Available conditions: equals, contains, greater_than, less_than, starts_with, ends_with
-shallow-explore -csv ~/path/to/file/sample.csv -filter true -column "Name" -condition contains -value "Smith"
+go install github.com/tmickleydoyle/shallow-explore@latest
 ```
 
-#### Export to JSON
-Export your CSV data to JSON format:
+**From source:**
 
 ```bash
-shallow-explore -csv ~/path/to/file/sample.csv -export-json -export-path "output.json"
-
-# The export-path is optional. If not provided, a timestamped filename will be generated
-shallow-explore -csv ~/path/to/file/sample.csv -export-json
+git clone https://github.com/tmickleydoyle/shallow-explore
+cd shallow-explore
+make build   # produces ./shallow-explore
 ```
 
-#### Data Correlation
-Calculate the correlation between two numeric columns:
+## Usage
 
 ```bash
-shallow-explore -csv ~/path/to/file/sample.csv -correlate -col1 "Height" -col2 "Weight"
+shallow-explore data.csv                 # explore every column
+shallow-explore -style dark data.csv     # dark theme
+cat data.csv | shallow-explore -         # read from stdin
 ```
 
-#### Anomaly Detection
-Detect anomalies in numeric columns using Z-score method:
+A sample file lives in [`testdata/sample.csv`](testdata/sample.csv).
+
+### Explore
+
+Numeric columns get a trend plot with summary statistics; text columns get a histogram of their ten most common values. Empty cells appear as `(empty)`.
+
+```text
+┌─────────────────────────────────────┐
+│  Column: city                       │
+│                                     │
+│  Horizontal Histogram               │
+│                                     │
+│                Austin: ☐☐☐☐☐☐☐ (7)  │
+│                Boston: ☐☐☐☐☐ (5)    │
+│                Denver: ☐☐☐☐ (4)     │
+│                Zürich: ☐☐☐ (3)      │
+│               (empty): ☐ (1)        │
+│         Unique Values: 5            │
+│                                     │
+└─────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────┐
+│                                                                  │
+```
+
+<img width="709" alt="Numeric column plot" src="https://user-images.githubusercontent.com/8069675/149228948-2dc71027-858e-406c-b09b-65231c9c04ca.png">
+
+A column counts as numeric when every non-empty cell is a finite number, so a stray word keeps a column on the histogram view.
+
+### Summary
 
 ```bash
-# Default threshold is 3.0
-shallow-explore -csv ~/path/to/file/sample.csv -anomalies
-
-# Custom threshold
-shallow-explore -csv ~/path/to/file/sample.csv -anomalies -threshold 2.5
+shallow-explore -summary data.csv
 ```
 
-### Output
+### Filter
 
-`shallow-explore` supports three types of data: integers, floats, and strings.
-
-The following output is an example of an integer or float column. The column name at the top of the frame followed by a summary line graph of the items, and some quick statistics about the data.
-
-<img width="709" alt="Screen Shot 2022-01-11 at 8 31 11 PM" src="https://user-images.githubusercontent.com/8069675/149228948-2dc71027-858e-406c-b09b-65231c9c04ca.png">
-
-For string-based data, the column name is still at the top of the output. Below the column name lives a horizontal histogram and a count of unique entities found in the column.
-
-<img width="769" alt="Screen Shot 2022-01-11 at 8 30 47 PM" src="https://user-images.githubusercontent.com/8069675/149228970-7cebd181-4faa-4369-886d-8e58650fca81.png">
-
-## Installation
-
-If Golang is installed, run the following command:
+Filtering runs before any other mode, so it combines with summary, export, correlation, anomalies and the default view.
 
 ```bash
-go install github.com/tmickleydoyle/shallow-explore
+shallow-explore -column city -value Boston data.csv
+shallow-explore -column age -condition greater_than -value 40 -summary data.csv
 ```
 
-## Instructions for Installing Go
-
-[Go docs](https://go.dev/)
-
-### Installation with Homebrew
+### Export to JSON
 
 ```bash
-brew install go
+shallow-explore -export-json -export-path out.json data.csv
+shallow-explore -export-json data.csv    # writes data_<timestamp>.json
 ```
 
-## Why I Built This Tool
+### Correlate
 
-I find myself running and rerunning the same basic statistical analysis on data to get an understanding of how trends are moving. I figured why not make it easier and share it with everyone else! I hope this speeds up your decision making :heart:
+```bash
+shallow-explore -correlate -col1 height_cm -col2 weight_kg data.csv
+```
 
-## Feature Overview
+Only rows where both cells are numeric are used; `n` in the output is how many rows that was.
 
-- **CSV Data Exploration**: Visualize and analyze CSV data with automatic recognition of data types
-- **Data Summary**: Get a comprehensive overview of your CSV data with column types and completeness percentages
-- **Data Filtering**: Filter CSV data based on various conditions to focus on specific subsets
-- **JSON Export**: Export your CSV data to JSON format for use in other applications
-- **Data Correlation**: Calculate Pearson correlation coefficients between numeric columns
-- **Anomaly Detection**: Find outliers in numeric data using Z-score method
-- **Customizable Display**: Choose between light and dark mode for better visibility
+### Anomalies
+
+```bash
+shallow-explore -anomalies data.csv                  # |z| > 3
+shallow-explore -anomalies -threshold 2.5 data.csv
+```
+
+```text
+┌─────────────────────────────────────────────────────────────────────────┐
+│                                                                         │
+│  Column "weight_kg": 1 anomaly (|z| > 3, mean 88.535, std dev 74.6504)  │
+│    Row 13: 410.0 (z=4.31)                                               │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+Columns with fewer than five numeric values, or with no variation, are skipped. Row numbers count data rows, starting at 1 for the first row after the header. With the population standard deviation, the largest possible |z| in *n* values is (n−1)/√n, so a threshold of 3 needs at least 11 values to flag anything.
+
+## Flags
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `-csv` | | CSV path, or `-` for stdin. May also be the first argument. |
+| `-style` | `light` | `light` or `dark` |
+| `-summary` | | Show row count, column types and completeness |
+| `-column`, `-value` | | Filter on a column (both are required) |
+| `-condition` | `equals` | `equals`, `contains`, `greater_than`, `less_than`, `starts_with`, `ends_with` |
+| `-export-json` | | Export rows to JSON |
+| `-export-path` | `<name>_<timestamp>.json` | JSON output path |
+| `-correlate`, `-col1`, `-col2` | | Pearson correlation between two columns |
+| `-anomalies` | | Flag z-score outliers |
+| `-threshold` | `3` | Absolute z-score cutoff for `-anomalies` |
+| `-version` | | Print the version |
+
+`-summary`, `-export-json`, `-correlate` and `-anomalies` can't be combined. Exit codes: `0` success, `1` runtime error (unreadable file, unknown column, and so on), `2` invalid usage.
+
+## Limitations
+
+`shallow-explore` loads the whole file into memory. That's fine for files up to a few hundred MB, but it isn't built for streaming very large datasets.
+
+## Contributing
+
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md), and please follow the [Code of Conduct](CODE_OF_CONDUCT.md). To report a security issue, see [SECURITY.md](SECURITY.md).
+
+## Why I built this
+
+I kept running the same basic statistics on new data to understand how it was trending, so I made it a one-liner and shared it. I hope it speeds up your decision making :heart:
+
+## License
+
+[MIT](LICENSE) © Thomas Mickley-Doyle
