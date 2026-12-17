@@ -5,7 +5,6 @@
 [![CI](https://github.com/tmickleydoyle/shallow-explore/actions/workflows/ci.yml/badge.svg)](https://github.com/tmickleydoyle/shallow-explore/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/tmickleydoyle/shallow-explore?sort=semver)](https://github.com/tmickleydoyle/shallow-explore/releases)
 [![Go Reference](https://pkg.go.dev/badge/github.com/tmickleydoyle/shallow-explore.svg)](https://pkg.go.dev/github.com/tmickleydoyle/shallow-explore)
-[![Go Report Card](https://goreportcard.com/badge/github.com/tmickleydoyle/shallow-explore)](https://goreportcard.com/report/github.com/tmickleydoyle/shallow-explore)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 Quickly explore a CSV file from the terminal.
