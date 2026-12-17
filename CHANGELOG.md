@@ -21,6 +21,7 @@ First tagged release.
 - Prebuilt binaries for Linux, macOS and Windows (amd64/arm64) via GoReleaser.
 - CI on Linux, macOS and Windows; golangci-lint; Dependabot.
 - Test suite with over 95% coverage, plus benchmarks.
+- Project logo.
 
 ### Changed
 - Analysis code moved from `utils/` to `internal/explore` and now returns errors instead of exiting the process.

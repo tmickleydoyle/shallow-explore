@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" width="640" height="200" role="img" aria-labelledby="title desc">
+  <title id="title">shallow-explore</title>
+  <desc id="desc">A magnifying glass over shallow water, revealing a trend line and a small fish.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1d3a"/>
+      <stop offset="1" stop-color="#14406b"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f2fbff"/>
+      <stop offset="1" stop-color="#cdeffa"/>
+    </linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6fd3ea"/>
+      <stop offset="1" stop-color="#2a9cc4"/>
+    </linearGradient>
+    <clipPath id="card"><rect width="640" height="200" rx="24"/></clipPath>
+    <clipPath id="lens"><circle cx="110" cy="96" r="52"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#card)">
+    <rect width="640" height="200" fill="url(#bg)"/>
+
+    <!-- shallow water -->
+    <path d="M0 170 C 80 158 160 182 240 170 S 400 158 480 170 S 600 182 640 168 V200 H0 Z" fill="#1f6f9a" opacity="0.55"/>
+    <path d="M0 182 C 90 172 170 194 260 182 S 420 172 510 184 S 610 190 640 180 V200 H0 Z" fill="#2aa3c4" opacity="0.45"/>
+
+    <!-- magnifying glass handle -->
+    <line x1="150" y1="136" x2="192" y2="178" stroke="#ffb347" stroke-width="16" stroke-linecap="round"/>
+    <line x1="150" y1="136" x2="192" y2="178" stroke="#ffd08a" stroke-width="5" stroke-linecap="round" opacity="0.6"/>
+
+    <!-- lens contents -->
+    <g clip-path="url(#lens)">
+      <rect x="50" y="36" width="120" height="120" fill="url(#sky)"/>
+      <path d="M50 112 C 70 104 90 120 110 112 S 150 104 170 112 V160 H50 Z" fill="url(#water)"/>
+      <!-- the trend line -->
+      <polyline points="62,100 74,86 86,92 98,68 110,80 122,60 134,74 146,52 160,62" fill="none" stroke="#ff8c1a" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="146" cy="52" r="4.5" fill="#ff8c1a"/>
+      <!-- fish -->
+      <g transform="translate(96 130)">
+        <path d="M-15 0 L-24 -7 L-24 7 Z" fill="#ffb347"/>
+        <ellipse cx="0" cy="0" rx="16" ry="9" fill="#ffb347"/>
+        <circle cx="8" cy="-2" r="2.2" fill="#0b1d3a"/>
+      </g>
+      <circle cx="116" cy="122" r="2.5" fill="none" stroke="#ffffff" stroke-width="1.5" opacity="0.9"/>
+      <circle cx="121" cy="114" r="1.8" fill="none" stroke="#ffffff" stroke-width="1.2" opacity="0.8"/>
+      <!-- glare -->
+      <path d="M78 66 A 40 40 0 0 1 100 52" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity="0.7"/>
+    </g>
+    <circle cx="110" cy="96" r="52" fill="none" stroke="#e8f4ff" stroke-width="9"/>
+
+    <!-- wordmark -->
+    <text x="222" y="92" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="40" font-weight="700" letter-spacing="-0.5"><tspan fill="#5ee0f0">shallow</tspan><tspan fill="#ffb347">-explore</tspan></text>
+    <text x="224" y="124" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#b8cbe0">a quick gut check for your CSVs</text>
+    <text x="224" y="152" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="14" fill="#7f9bb8"><tspan fill="#5ee0f0">$</tspan> shallow-explore data.csv <tspan fill="#ffb347">▍</tspan></text>
+  </g>
+</svg>

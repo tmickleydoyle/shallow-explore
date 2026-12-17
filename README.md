@@ -1,4 +1,6 @@
-# shallow-explore
+<p align="center">
+  <img src="assets/logo.svg" alt="shallow-explore: a quick gut check for your CSVs" width="640">
+</p>
 
 [![CI](https://github.com/tmickleydoyle/shallow-explore/actions/workflows/ci.yml/badge.svg)](https://github.com/tmickleydoyle/shallow-explore/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/tmickleydoyle/shallow-explore?sort=semver)](https://github.com/tmickleydoyle/shallow-explore/releases)
